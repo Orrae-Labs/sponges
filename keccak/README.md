@@ -55,7 +55,8 @@ You can modify crate using the following configuration flags:
 
 - `keccak_backend`: select the specified backend. Supported values:
     - `aarch64_sha3`: AArch64-specific backend based on the `sha3` extension.
-    - `simd128/256/512`: backend based on the portable SIMD API. Requires Nightly compiler.
+    - `x86_avx2`: x86/x86-64 backend computing 4 states in parallel with AVX2.
+      Requires the `avx2` target feature and has effect only with the `parallel` feature.
     - `soft`: portable software backend.
 
 The flags can be enabled using `RUSTFLAGS` environment variable

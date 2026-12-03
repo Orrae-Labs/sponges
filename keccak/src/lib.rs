@@ -16,6 +16,8 @@
 
 #[cfg(target_arch = "aarch64")]
 cpufeatures::new!(armv8_sha3_intrinsics, "sha3");
+#[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+cpufeatures::new!(x86_avx2_intrinsics, "avx2");
 
 pub mod backends;
 pub mod consts;
@@ -32,6 +34,8 @@ pub struct Keccak {
     // https://github.com/rust-lang/rust/issues/160301
     #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
     armv8_sha3: armv8_sha3_intrinsics::InitToken,
+    #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+    x86_avx2: x86_avx2_intrinsics::InitToken,
 }
 
 impl Default for Keccak {
@@ -40,6 +44,8 @@ impl Default for Keccak {
         Self {
             #[cfg(all(target_arch = "aarch64", not(target_abi = "softfloat")))]
             armv8_sha3: armv8_sha3_intrinsics::init(),
+            #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+            x86_avx2: x86_avx2_intrinsics::init(),
         }
     }
 }
@@ -73,6 +79,17 @@ impl Keccak {
                 compile_error!("aarch64_sha3 backend requires sha3 target feature to be enabled!");
 
                 return f.call_once::<aarch64_sha3::Backend>()
+            } else if #[cfg(keccak_backend = "x86_avx2")] {
+                #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+                compile_error!("x86_avx2 backend can be used only on x86 and x86-64 targets!");
+                #[cfg(not(target_feature = "avx2"))]
+                compile_error!("x86_avx2 backend requires avx2 target feature to be enabled!");
+
+                // The x86 backends only add parallel functions.
+                #[cfg(feature = "parallel")]
+                return f.call_once::<x86::avx2::Backend>();
+                #[cfg(not(feature = "parallel"))]
+                return f.call_once::<soft::Backend>();
             } else if #[cfg(keccak_backend = "soft")] {
                 return f.call_once::<soft::Backend>()
             }
@@ -86,6 +103,20 @@ impl Keccak {
             }
             // SAFETY: we checked target feature availability above
             return unsafe { aarch64_sha3_inner(f) };
+        }
+
+        // The x86 backends only add parallel functions, so they are compiled
+        // and detected only with the `parallel` feature.
+        #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+        {
+            if self.x86_avx2.get() {
+                #[target_feature(enable = "avx2")]
+                fn x86_avx2_inner(f: impl BackendClosure) {
+                    f.call_once::<x86::avx2::Backend>();
+                }
+                // SAFETY: we checked target feature availability above
+                return unsafe { x86_avx2_inner(f) };
+            }
         }
 
         f.call_once::<soft::Backend>();

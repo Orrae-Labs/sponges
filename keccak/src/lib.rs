@@ -18,6 +18,8 @@
 cpufeatures::new!(armv8_sha3_intrinsics, "sha3");
 #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
 cpufeatures::new!(x86_avx2_intrinsics, "avx2");
+#[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+cpufeatures::new!(x86_avx512_intrinsics, "avx512f");
 
 pub mod backends;
 pub mod consts;
@@ -36,6 +38,8 @@ pub struct Keccak {
     armv8_sha3: armv8_sha3_intrinsics::InitToken,
     #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
     x86_avx2: x86_avx2_intrinsics::InitToken,
+    #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+    x86_avx512: x86_avx512_intrinsics::InitToken,
 }
 
 impl Default for Keccak {
@@ -46,6 +50,8 @@ impl Default for Keccak {
             armv8_sha3: armv8_sha3_intrinsics::init(),
             #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
             x86_avx2: x86_avx2_intrinsics::init(),
+            #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
+            x86_avx512: x86_avx512_intrinsics::init(),
         }
     }
 }
@@ -90,6 +96,17 @@ impl Keccak {
                 return f.call_once::<x86::avx2::Backend>();
                 #[cfg(not(feature = "parallel"))]
                 return f.call_once::<soft::Backend>();
+            } else if #[cfg(keccak_backend = "x86_avx512")] {
+                #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+                compile_error!("x86_avx512 backend can be used only on x86 and x86-64 targets!");
+                #[cfg(not(target_feature = "avx512f"))]
+                compile_error!("x86_avx512 backend requires avx512f target feature to be enabled!");
+
+                // The x86 backends only add parallel functions.
+                #[cfg(feature = "parallel")]
+                return f.call_once::<x86::avx512::Backend>();
+                #[cfg(not(feature = "parallel"))]
+                return f.call_once::<soft::Backend>();
             } else if #[cfg(keccak_backend = "soft")] {
                 return f.call_once::<soft::Backend>()
             }
@@ -109,6 +126,15 @@ impl Keccak {
         // and detected only with the `parallel` feature.
         #[cfg(all(feature = "parallel", any(target_arch = "x86", target_arch = "x86_64")))]
         {
+            if self.x86_avx512.get() {
+                #[target_feature(enable = "avx512f")]
+                fn x86_avx512_inner(f: impl BackendClosure) {
+                    f.call_once::<x86::avx512::Backend>();
+                }
+                // SAFETY: we checked target feature availability above
+                return unsafe { x86_avx512_inner(f) };
+            }
+
             if self.x86_avx2.get() {
                 #[target_feature(enable = "avx2")]
                 fn x86_avx2_inner(f: impl BackendClosure) {

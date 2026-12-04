@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## 0.3.0 (UNRELEASED)
+### Added
+- AVX2 backend computing 4 parallel Keccak-p[1600] states on x86 and
+  x86-64, selected at run time with the `parallel` feature, and
+  `keccak_backend` value `x86_avx2`
+
 ### Changed
 - MSRV is 1.89; a breaking change for dependents below it
 

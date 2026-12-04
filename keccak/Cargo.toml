@@ -17,10 +17,13 @@ cfg-if = "1"
 hybrid-array = { version = "0.4", optional = true }
 
 [target.'cfg(target_arch = "aarch64")'.dependencies]
-cpufeatures = "0.3"
+cpufeatures = "0.3.1"
+
+[target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
+cpufeatures = { version = "0.3.1", optional = true }
 
 [features]
-parallel = ["dep:hybrid-array"]
+parallel = ["dep:hybrid-array", "dep:cpufeatures"]
 
 [lints.rust]
 missing_debug_implementations = "warn"
@@ -33,7 +36,7 @@ unused_qualifications = "warn"
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = [
-    'cfg(keccak_backend, values("aarch64_sha3", "simd128", "simd256", "simd512", "soft"))',
+    'cfg(keccak_backend, values("aarch64_sha3", "simd128", "simd256", "simd512", "soft", "x86_avx2"))',
 ]
 
 [lints.clippy]

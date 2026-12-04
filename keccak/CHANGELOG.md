@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.3.0 (UNRELEASED)
 ### Added
-- AVX2 backend computing 4 parallel Keccak-p[1600] states on x86 and
-  x86-64, selected at run time with the `parallel` feature, and
-  `keccak_backend` value `x86_avx2`
+- AVX2 (4 states) and AVX-512F (8 states) backends for the parallel
+  Keccak-p[1600] functions on x86 and x86-64, selected at run time with the
+  `parallel` feature, and `keccak_backend` values `x86_avx2` and `x86_avx512`
 
 ### Changed
 - MSRV is 1.89; a breaking change for dependents below it

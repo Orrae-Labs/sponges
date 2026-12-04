@@ -7,6 +7,7 @@
 //! are those of FIPS 202 sections 3.2.2 and 3.2.3.
 
 pub(crate) mod avx2;
+pub(crate) mod avx512;
 
 /// Applies theta, rho, pi and chi to `$s`, a `[V; 25]` of lane vectors.
 ///

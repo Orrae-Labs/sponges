@@ -144,10 +144,14 @@ jobs:
       - env:
           RUSTFLAGS: '-Dwarnings --cfg keccak_backend="soft"'
         run: cargo miri test --release --target ${{ matrix.target }} --features parallel
-      # Miri emulates AVX2, so this runs whatever the runner's CPU.
+      # Miri emulates AVX2 and AVX-512, so these run whatever the runner's CPU.
       - if: matrix.target == 'x86_64-unknown-linux-gnu'
         env:
           RUSTFLAGS: '-Dwarnings --cfg keccak_backend="x86_avx2" -C target-feature=+avx2'
+        run: cargo miri test --release --target ${{ matrix.target }} --features parallel
+      - if: matrix.target == 'x86_64-unknown-linux-gnu'
+        env:
+          RUSTFLAGS: '-Dwarnings --cfg keccak_backend="x86_avx512" -C target-feature=+avx512f'
         run: cargo miri test --release --target ${{ matrix.target }} --features parallel
 
   aarch64-sha3:

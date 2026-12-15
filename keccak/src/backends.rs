@@ -28,6 +28,10 @@ pub trait Backend {
     #[cfg(feature = "parallel")]
     type ParSize1600: ArraySize;
 
+    /// One word of each of the [`Self::ParSize1600`] states; see [`ParLanes1600`].
+    #[cfg(feature = "parallel")]
+    type ParLane1600: ParLane<Width = Self::ParSize1600>;
+
     /// Get scalar `p1600` function with the specified number of rounds.
     ///
     /// # Panics
@@ -46,6 +50,29 @@ pub trait Backend {
         |par_state| par_state.iter_mut().for_each(Self::get_p1600::<ROUNDS>())
     }
 
+    /// Get parallel `p1600` function over [`ParLanes1600`] with the specified
+    /// number of rounds.
+    ///
+    /// # Panics
+    /// If `ROUNDS` is bigger than [`F1600_ROUNDS`].
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_lanes_p1600<const ROUNDS: usize>() -> ParLanesFn1600<Self> {
+        |lanes| {
+            let mut states = ParState1600::<Self>::default();
+            for (i, lane) in lanes.iter().enumerate() {
+                for (state, word) in states.iter_mut().zip(lane.to_words()) {
+                    state[i] = word;
+                }
+            }
+            Self::get_par_p1600::<ROUNDS>()(&mut states);
+            for (i, lane) in lanes.iter_mut().enumerate() {
+                *lane = ParLane::from_fn(|state| states[state][i]);
+            }
+        }
+    }
+
     /// Get scalar `f1600` function.
     #[must_use]
     fn get_f1600() -> Fn1600 {
@@ -58,5 +85,13 @@ pub trait Backend {
     #[must_use]
     fn get_par_f1600() -> ParFn1600<Self> {
         Self::get_par_p1600::<F1600_ROUNDS>()
+    }
+
+    /// Get parallel `f1600` function over [`ParLanes1600`].
+    #[cfg(feature = "parallel")]
+    #[inline]
+    #[must_use]
+    fn get_par_lanes_f1600() -> ParLanesFn1600<Self> {
+        Self::get_par_lanes_p1600::<F1600_ROUNDS>()
     }
 }

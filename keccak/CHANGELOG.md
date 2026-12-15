@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AVX2 (4 states) and AVX-512F (8 states) backends for the parallel
   Keccak-p[1600] functions on x86 and x86-64, selected at run time with the
   `parallel` feature, and `keccak_backend` values `x86_avx2` and `x86_avx512`
+- `ParLane` and `ParLanes1600`: parallel Keccak-p[1600] states held as lanes
+  (word `i` of every state together), with `Backend::get_par_lanes_p1600` and
+  `get_par_lanes_f1600`. The x86 backends compute in this layout, so callers
+  that build their states lane by lane skip the transposition
 
 ### Changed
 - MSRV is 1.89; a breaking change for dependents below it

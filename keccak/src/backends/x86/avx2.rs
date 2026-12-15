@@ -15,8 +15,9 @@ use hybrid_array::{Array, typenum::U4};
 
 /// x86 backend using AVX2 for four parallel states.
 ///
-/// A single state uses the software implementation: one state fills only a
-/// quarter of a 256-bit register and gains nothing from it.
+/// A single state uses the software implementation compiled with BMI1 and
+/// BMI2: AVX2 has no 64-bit rotate and only 16 vector registers, so one
+/// state gains nothing from them.
 pub(crate) struct Backend;
 
 impl crate::Backend for Backend {
@@ -25,7 +26,8 @@ impl crate::Backend for Backend {
 
     #[inline]
     fn get_p1600<const ROUNDS: usize>() -> Fn1600 {
-        super::super::soft::keccak_p::<u64, ROUNDS>
+        // SAFETY: the backend is used only after required target feature checks
+        |state| unsafe { p1600_bmi::<ROUNDS>(state) }
     }
 
     #[cfg(feature = "parallel")]
@@ -62,6 +64,13 @@ macro_rules! chi {
     ($a:expr, $b:expr, $c:expr) => {
         xor2!($a, _mm256_andnot_si256($b, $c))
     };
+}
+
+/// Keccak-p[1600] with `ROUNDS` rounds over one state, in software with the
+/// BMI1 and BMI2 instructions (`andn`, `rorx`).
+#[target_feature(enable = "bmi1,bmi2")]
+fn p1600_bmi<const ROUNDS: usize>(state: &mut [u64; PLEN]) {
+    super::super::soft::keccak_p_inline::<u64, ROUNDS>(state);
 }
 
 /// Keccak-p[1600] with `ROUNDS` rounds over four states at once.

@@ -66,7 +66,6 @@ macro_rules! chi {
     };
 }
 
-/// Keccak-p[1600] with `ROUNDS` rounds over four states at once.
 /// Keccak-p[1600] with `ROUNDS` rounds over one state, in software with the
 /// BMI1 and BMI2 instructions (`andn`, `rorx`).
 #[target_feature(enable = "bmi1,bmi2")]
@@ -74,6 +73,7 @@ fn p1600_bmi<const ROUNDS: usize>(state: &mut [u64; PLEN]) {
     super::super::soft::keccak_p_inline::<u64, ROUNDS>(state);
 }
 
+/// Keccak-p[1600] with `ROUNDS` rounds over four states at once.
 #[target_feature(enable = "avx2")]
 fn p1600_avx2_times4<const ROUNDS: usize>(states: &mut [[u64; PLEN]; 4]) {
     const { assert!(ROUNDS <= RC.len()) };

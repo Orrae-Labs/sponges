@@ -15,8 +15,9 @@ use hybrid_array::{Array, typenum::U8};
 
 /// x86 backend using AVX-512F for eight parallel states.
 ///
-/// A single state uses the software implementation: one state fills only an
-/// eighth of a 512-bit register and gains nothing from it.
+/// A single state runs the same round in 128-bit AVX-512VL registers, one
+/// lane per register: the 32 vector registers hold the whole state, and the
+/// three-input logic and rotate instructions shorten the round.
 pub(crate) struct Backend;
 
 impl crate::Backend for Backend {
@@ -25,7 +26,8 @@ impl crate::Backend for Backend {
 
     #[inline]
     fn get_p1600<const ROUNDS: usize>() -> Fn1600 {
-        super::super::soft::keccak_p::<u64, ROUNDS>
+        // SAFETY: the backend is used only after required target feature checks
+        |state| unsafe { p1600_avx512_single::<ROUNDS>(state) }
     }
 
     #[cfg(feature = "parallel")]
@@ -76,6 +78,47 @@ fn p1600_avx512_times8<const ROUNDS: usize>(states: &mut [[u64; PLEN]; 8]) {
         s[0] = xor2!(s[0], _mm512_set1_epi64(rc.cast_signed()));
     }
     store(states, &s);
+}
+
+macro_rules! xor2_128 {
+    ($a:expr, $b:expr) => {
+        _mm_xor_si128($a, $b)
+    };
+}
+
+macro_rules! xor5_128 {
+    ($a:expr, $b:expr, $c:expr, $d:expr, $e:expr) => {
+        _mm_ternarylogic_epi64::<XOR3>(_mm_ternarylogic_epi64::<XOR3>($a, $b, $c), $d, $e)
+    };
+}
+
+macro_rules! rol_128 {
+    ($x:expr, $n:literal) => {
+        _mm_rol_epi64::<$n>($x)
+    };
+}
+
+macro_rules! chi_128 {
+    ($a:expr, $b:expr, $c:expr) => {
+        _mm_ternarylogic_epi64::<CHI>($a, $b, $c)
+    };
+}
+
+/// Keccak-p[1600] with `ROUNDS` rounds over one state, lane `i` in the low
+/// word of vector `i`.
+#[target_feature(enable = "avx512f,avx512vl")]
+fn p1600_avx512_single<const ROUNDS: usize>(state: &mut [u64; PLEN]) {
+    const { assert!(ROUNDS <= RC.len()) };
+
+    let mut s = state.map(|word| _mm_set1_epi64x(word.cast_signed()));
+    for &rc in &RC[RC.len() - ROUNDS..] {
+        super::theta_rho_pi_chi!(s, xor5_128, xor2_128, rol_128, chi_128);
+        s[0] = xor2_128!(s[0], _mm_set1_epi64x(rc.cast_signed()));
+    }
+    for (word, lane) in state.iter_mut().zip(s) {
+        // SAFETY: `word` is one `u64`, exactly the 8 bytes `movq` writes.
+        unsafe { _mm_storel_epi64(ptr::from_mut(word).cast(), lane) };
+    }
 }
 
 /// Transposes an 8x8 block of 64-bit words held as eight row vectors.

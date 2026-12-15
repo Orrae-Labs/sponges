@@ -18,6 +18,8 @@ pub(crate) struct Backend;
 impl super::Backend for Backend {
     #[cfg(feature = "parallel")]
     type ParSize1600 = U2;
+    #[cfg(feature = "parallel")]
+    type ParLane1600 = Array<u64, U2>;
 
     #[inline]
     fn get_p1600<const ROUNDS: usize>() -> Fn1600 {

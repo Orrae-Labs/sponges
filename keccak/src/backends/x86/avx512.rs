@@ -3,7 +3,7 @@
 use crate::consts::{PLEN, RC};
 use crate::types::Fn1600;
 #[cfg(feature = "parallel")]
-use crate::types::ParFn1600;
+use crate::types::{ParFn1600, ParLane, ParLanesFn1600};
 
 #[cfg(target_arch = "x86")]
 use core::arch::x86::*;
@@ -35,6 +35,59 @@ impl crate::Backend for Backend {
     fn get_par_p1600<const ROUNDS: usize>() -> ParFn1600<Self> {
         // SAFETY: the backend is used only after required target feature checks
         |Array(states)| unsafe { p1600_avx512_times8::<ROUNDS>(states) }
+    }
+
+    #[cfg(feature = "parallel")]
+    type ParLane1600 = Lane;
+
+    #[cfg(feature = "parallel")]
+    #[inline]
+    fn get_par_lanes_p1600<const ROUNDS: usize>() -> ParLanesFn1600<Self> {
+        // SAFETY: the backend is used only after required target feature checks
+        |lanes| unsafe { p1600_avx512_lanes::<ROUNDS>(lanes) }
+    }
+}
+
+/// One word of each of eight states, in a 512-bit register.
+///
+/// The type can be named only through the backend, which is used only after
+/// required target feature checks; its methods rely on that.
+#[cfg(feature = "parallel")]
+#[derive(Clone, Copy, Debug)]
+pub struct Lane(__m512i);
+
+#[cfg(feature = "parallel")]
+impl ParLane for Lane {
+    type Width = U8;
+
+    #[inline(always)]
+    fn splat(word: u64) -> Self {
+        // SAFETY: see the type's documentation
+        Self(unsafe { _mm512_set1_epi64(word.cast_signed()) })
+    }
+
+    #[inline(always)]
+    fn from_fn(mut word: impl FnMut(usize) -> u64) -> Self {
+        let mut w = |state| word(state).cast_signed();
+        let (w0, w1, w2, w3) = (w(0), w(1), w(2), w(3));
+        let (w4, w5, w6, w7) = (w(4), w(5), w(6), w(7));
+        // SAFETY: see the type's documentation
+        Self(unsafe { _mm512_set_epi64(w7, w6, w5, w4, w3, w2, w1, w0) })
+    }
+
+    #[inline(always)]
+    fn to_words(self) -> Array<u64, U8> {
+        let mut words = [0u64; 8];
+        // SAFETY: see the type's documentation; `words` is eight contiguous
+        // `u64`, exactly the 64 bytes an unaligned 512-bit store writes.
+        unsafe { _mm512_storeu_si512(ptr::from_mut(&mut words).cast(), self.0) };
+        Array(words)
+    }
+
+    #[inline(always)]
+    fn xor(self, rhs: Self) -> Self {
+        // SAFETY: see the type's documentation
+        Self(unsafe { _mm512_xor_si512(self.0, rhs.0) })
     }
 }
 
@@ -73,11 +126,38 @@ fn p1600_avx512_times8<const ROUNDS: usize>(states: &mut [[u64; PLEN]; 8]) {
     const { assert!(ROUNDS <= RC.len()) };
 
     let mut s = load(states);
-    for &rc in &RC[RC.len() - ROUNDS..] {
-        super::theta_rho_pi_chi!(s, xor5, xor2, rol, chi);
-        s[0] = xor2!(s[0], _mm512_set1_epi64(rc.cast_signed()));
-    }
+    rounds::<ROUNDS>(&mut s);
     store(states, &s);
+}
+
+/// Keccak-p[1600] with `ROUNDS` rounds over eight states held as lanes.
+#[cfg(feature = "parallel")]
+#[target_feature(enable = "avx512f")]
+fn p1600_avx512_lanes<const ROUNDS: usize>(lanes: &mut [Lane; PLEN]) {
+    // Element by element: copying the array as a whole goes through `memcpy`,
+    // and the caller's next vector loads then stall on store forwarding.
+    let mut s = [_mm512_setzero_si512(); PLEN];
+    for (v, lane) in s.iter_mut().zip(lanes.iter()) {
+        *v = lane.0;
+    }
+    rounds::<ROUNDS>(&mut s);
+    for (lane, v) in lanes.iter_mut().zip(s) {
+        lane.0 = v;
+    }
+}
+
+/// The last `ROUNDS` rounds of Keccak-f[1600] over 25 lane vectors.
+#[inline]
+#[target_feature(enable = "avx512f")]
+fn rounds<const ROUNDS: usize>(s: &mut [__m512i; PLEN]) {
+    const { assert!(ROUNDS <= RC.len()) };
+
+    let mut a = *s;
+    for &rc in &RC[RC.len() - ROUNDS..] {
+        super::theta_rho_pi_chi!(a, xor5, xor2, rol, chi);
+        a[0] = xor2!(a[0], _mm512_set1_epi64(rc.cast_signed()));
+    }
+    *s = a;
 }
 
 macro_rules! xor2_128 {

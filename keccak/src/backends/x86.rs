@@ -9,6 +9,17 @@ use hybrid_array::{Array, typenum::U4};
 
 mod times4;
 
+/// Makes the compiler align the stack frame of the caller for `T`.
+///
+/// LLVM spills vector registers to a frame with the 16-byte alignment of the ABI unless a local
+/// needs more. AVX2 spills can then straddle cache lines, depending on the stack pointer of the
+/// caller, which slows down the permutation.
+#[cfg(feature = "parallel")]
+#[inline(always)]
+fn align_frame<T>() {
+    core::hint::black_box(&mut core::mem::MaybeUninit::<T>::uninit());
+}
+
 /// The portable code with the instructions of BMI1 and BMI2.
 ///
 /// # Safety

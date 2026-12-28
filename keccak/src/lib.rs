@@ -31,10 +31,14 @@ cpufeatures::new!(x86_avx512, "avx2", "avx512f", "avx512vl");
 
 pub mod backends;
 pub mod consts;
+#[cfg(feature = "parallel")]
+mod lanes;
 pub mod types;
 
 pub use backends::*;
 pub use consts::*;
+#[cfg(feature = "parallel")]
+pub use lanes::{Lane, LaneBackend, LaneClosure};
 pub use types::*;
 
 #[cfg(all(

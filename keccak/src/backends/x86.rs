@@ -7,6 +7,8 @@ use crate::types::{Fn1600, State1600};
 #[cfg(feature = "parallel")]
 use hybrid_array::{Array, typenum::U4};
 
+#[cfg(feature = "parallel")]
+pub(crate) mod lanes;
 mod times4;
 
 /// Makes the compiler align the stack frame of the caller for `T`.

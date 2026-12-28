@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
+### Added
+- `Keccak::with_lanes`, `LaneBackend`, `LaneClosure` and `Lane`: Keccak-f[1600] on
+  states held as lanes, without transposition, on eight states with the AVX-512 backend
+  and four with the AVX2 backend. Requires the `parallel` feature
+
 ### Changed
 - Align the stack frame of the AVX2 parallel backend, whose speed depended on the
   stack pointer of the caller

@@ -26,7 +26,7 @@ impl_bench!(keccak_f1600, with_f1600, 0u64);
 mod parallel {
     use core::hint::black_box;
     use hybrid_array::Array;
-    use keccak::{Backend, BackendClosure, Keccak, State1600};
+    use keccak::{Backend, BackendClosure, Keccak, Lane, LaneBackend, LaneClosure, State1600};
 
     /// Number of states per iteration, a multiple of every backend's parallelism width.
     const STATES: usize = 8;
@@ -46,6 +46,49 @@ mod parallel {
                 black_box(&mut data);
             });
         }
+    }
+
+    impl LaneClosure for Bench<'_> {
+        #[inline(always)]
+        fn call_once<B: LaneBackend>(self) {
+            let width = B::Lane::splat(0).to_words().len();
+            let mut data = black_box([B::Lane::splat(0); 25]);
+
+            self.0.iter(|| {
+                for _ in 0..STATES / width {
+                    B::f1600(&mut data);
+                }
+                black_box(&mut data);
+            });
+        }
+    }
+
+    struct OneBlock<'a>(&'a mut test::Bencher);
+
+    impl LaneClosure for OneBlock<'_> {
+        #[inline(always)]
+        fn call_once<B: LaneBackend>(self) {
+            let width = B::Lane::splat(0).to_words().len();
+            let block = [B::Lane::splat(0); 17];
+
+            self.0.iter(|| {
+                for _ in 0..STATES / width {
+                    black_box(B::f1600_one_block::<17, 4>(black_box(&block)));
+                }
+            });
+        }
+    }
+
+    /// Permutes eight states held as lanes.
+    #[bench]
+    fn keccak_lanes_f1600_x8(b: &mut test::Bencher) {
+        Keccak::new().with_lanes(Bench(b));
+    }
+
+    /// Hashes eight SHAKE256 blocks held as lanes to 32 bytes each.
+    #[bench]
+    fn keccak_lanes_one_block_x8(b: &mut test::Bencher) {
+        Keccak::new().with_lanes(OneBlock(b));
     }
 
     /// Permutes eight states with the parallel function of the selected backend.

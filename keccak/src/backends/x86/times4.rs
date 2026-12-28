@@ -252,6 +252,7 @@ pub(super) unsafe fn p1600_avx512_single<const ROUNDS: usize>(state: &mut State1
 #[cfg(feature = "parallel")]
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn p1600_avx2<const ROUNDS: usize>(state: &mut [State1600; 4]) {
+    super::align_frame::<Lanes>();
     times4::<ROUNDS>(state);
 }
 
